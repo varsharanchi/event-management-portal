@@ -1,132 +1,211 @@
 # Event Management Portal
 
-A runnable full-stack practical project:
-- Node.js + Express + TypeScript API
-- Prisma ORM + SQLite (zero external database setup; relational DB)
-- React + Vite + TypeScript admin UI
+A full-stack event management application built with Node.js, Express, TypeScript, React, Prisma and SQLite.
+
+## Features
+
+- Node.js + Express + TypeScript backend API
+- React + Vite + TypeScript frontend
+- Prisma ORM with SQLite database
 - JWT authentication with one active session per user
-- Socket.IO session-replaced notification (old browser is logged out immediately)
-- Nested categories, multi-photo upload, scheduled publishing, soft/permanent deletion
-- Event timestamps stored as UTC and displayed in each viewer's browser timezone
+- Real-time session replacement using Socket.IO
+- Nested event categories
+- Multiple event image uploads
+- Scheduled event publishing
+- Soft and permanent event deletion
+- UTC timestamp storage with browser timezone display
+- Admin dashboard for managing events, users and media
+- Request validation and security middleware
 
 ## Requirements
+
 - Node.js 20.19+ (or 22.12+)
 - npm 10+
 
-## Run locally
+## Installation and Setup
 
-Configure the root `.env` file before starting. Use `.env.example` as a template if needed:
+### 1. Clone the repository
 
-| Variable | Purpose | Default |
-|---|---|---|
-| `DATABASE_URL` | SQLite connection string | `file:./dev.db` (relative to `server/prisma/schema.prisma`) |
-| `JWT_SECRET` | Secret used to sign authentication tokens | Development fallback; set a long random value outside local development |
-| `PORT` | API server port | `4000` |
-| `CLIENT_ORIGIN` | Allowed browser origin for API requests | `http://localhost:5173` |
-| `UPLOAD_DIR` | Directory for event image files | `uploads` (project root) |
+```bash
+git clone YOUR_GITHUB_REPOSITORY_URL
+cd event-management-portal
+```
+
+### 2. Install dependencies
 
 ```bash
 npm install
+```
+
+### 3. Configure environment variables
+
+Create a `.env` file in the project root directory.
+
+Copy the contents from `.env.example`:
+
+```env
+DATABASE_URL="file:./dev.db"
+JWT_SECRET="change-this-to-a-strong-random-secret"
+PORT=4000
+CLIENT_ORIGIN="http://localhost:5173"
+UPLOAD_DIR="uploads"
+```
+
+**Note:** The `.env` file is not included in GitHub for security reasons. Create it manually before starting the application.
+
+### 4. Initialize the database
+
+Run the following commands from the project root:
+
+```bash
+npx prisma generate --schema=server/prisma/schema.prisma
+npx prisma migrate dev --schema=server/prisma/schema.prisma
+```
+
+### 5. Start the application
+
+```bash
 npm run setup
 npm run dev
 ```
 
-Run the code-quality check with:
+Open the application:
 
-```bash
-npm run lint
-```
+Frontend: http://localhost:5173
 
-Open http://localhost:5173
+Backend: http://localhost:4000
 
-Seeded accounts:
-- Admin: `admin` / `Admin@12345`
+API Health Check: http://localhost:4000/api/health
 
-`npm run setup` applies the Prisma schema and seeds the demo accounts and default categories. The seed command can be run again safely. Change the seeded credentials and set a strong `JWT_SECRET` before deploying; never use the demo accounts in a deployed environment.
+## Demo Login Credentials
 
-## Production-style commands
+**Admin Account**
 
-```bash
-npm run build
-npm start
-```
+- Username: `admin`
+- Password: `Admin@12345`
 
-The API runs on http://localhost:4000 and serves the built React app from `client/dist`.
-Check API availability at http://localhost:4000/api/health.
+Change the demo credentials and configure a strong JWT secret before deploying.
 
-## API overview
+## Available Commands
 
-All protected endpoints use `Authorization: Bearer <token>`.
+| Command | Description |
+|---|---|
+| `npm install` | Install project dependencies |
+| `npm run setup` | Initialize database and seed demo data |
+| `npm run dev` | Start frontend and backend |
+| `npm run lint` | Run ESLint checks |
+| `npm run build` | Build frontend and backend |
+| `npm start` | Start production application |
+
+## API Overview
+
+All protected endpoints require:
+
+`Authorization: Bearer <token>`
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | GET | `/api/health` | Public | API health check |
-| POST | `/api/auth/login` | Public | Username/password login |
-| POST | `/api/auth/logout` | User | Logout current session |
-| GET | `/api/auth/me` | User | Current user |
-| POST | `/api/events` | User | Create event; multipart fields: title, description, categoryId, publishAt, photos[] |
-| GET | `/api/events` | Public | Published events only; optional `timezone=Asia/Kolkata` |
+| POST | `/api/auth/login` | Public | User login |
+| POST | `/api/auth/logout` | User | Logout |
+| GET | `/api/auth/me` | User | Get current user |
+| POST | `/api/events` | User | Create event with images |
+| GET | `/api/events` | Public | Get published events |
 | DELETE | `/api/events/:id` | Owner/Admin | Soft delete event |
-| GET | `/api/admin/events?status=published|waiting|deleted|all` | Admin | Events with user/media/category information |
-| DELETE | `/api/admin/events/:id?permanent=true` | Admin | Permanently delete (otherwise soft delete) |
-| GET | `/api/admin/categories` | Admin | Nested category tree |
-| POST | `/api/admin/categories` | Admin | Create category (`name`, optional `parentId`) |
-| DELETE | `/api/admin/categories/:id` | Admin | Delete category if it has no children/events |
+| GET | `/api/admin/events?status=published` | Admin | Get admin events |
+| DELETE | `/api/admin/events/:id?permanent=true` | Admin | Permanently delete event |
+| GET | `/api/admin/categories` | Admin | Get nested categories |
+| POST | `/api/admin/categories` | Admin | Create category |
+| DELETE | `/api/admin/categories/:id` | Admin | Delete category |
 
-## Scheduling and timezone rules
+## Event Scheduling and Timezone Handling
 
-- Clients send `publishAt` as an ISO-8601 timestamp with an explicit offset, for example `2027-01-15T18:30:00+05:30`.
-- The API converts it to a UTC instant before saving. It never stores a timezone-less local datetime.
-- An event is public only when `publishAt <= now` and it has not been deleted.
-- Admin status is calculated at request time: `published` if the publish instant has passed, otherwise `waiting`.
-- The public API returns UTC ISO timestamps plus a formatted timestamp for the requested IANA timezone. The UI uses the browser's timezone with `Intl.DateTimeFormat`.
-- Timezone is presentation, not a change to the actual publish instant. A user in another timezone sees the same moment at their local clock time.
+- Event publishing dates are accepted as ISO-8601 timestamps with an explicit timezone offset.
+- All event timestamps are stored in UTC.
+- Events become publicly visible when their publishing time is reached.
+- Admin users can view published and waiting events.
+- The frontend displays event dates in the viewer's browser timezone.
+- Timezone conversion does not change the actual publishing time.
 
-## Single-login behavior
+## Single Login Session
 
-Every successful login creates a new `Session` and replaces the user's active session ID in the database. Existing sessions are invalidated. Socket.IO emits `session:replaced` to the previous session room, so the old browser is redirected to login immediately. The API also checks the session on every protected request, so it remains secure if the socket disconnects.
+- Each successful login creates a new active session.
+- Logging in from another browser invalidates the previous session.
+- Socket.IO notifies the previous browser that its session has been replaced.
+- The previous browser is redirected to the login screen.
+- Protected API requests also validate the active session.
 
-## Uploads and deletion
+## Image Upload and Deletion
 
-Images are stored in the directory configured by `UPLOAD_DIR` (default: project-root `uploads/`) and served from `/uploads`. Soft delete sets `deletedAt` and hides the event from public listing. Permanent deletion removes the database record and associated uploaded image files. The local SQLite database is `server/prisma/dev.db`.
+- Event images are stored in the configured upload directory.
+- Default upload directory: `uploads/`
+- Maximum 5 images per event.
+- Maximum image size: 5 MB per image.
+- Soft deletion hides an event without permanently removing its database record.
+- Permanent deletion removes the event and associated uploaded images.
 
-## Validation and security
+## Security and Validation
 
 - Zod request validation
 - bcrypt password hashing
 - JWT authentication
 - Helmet security headers
-- CORS restricted to configured frontend origin
+- CORS configuration
 - Login rate limiting
-- Multer image-only upload validation, 5 images maximum, 5 MB each
+- Multer image upload validation
 - Admin authorization middleware
 - Prisma relational constraints
 
-## Notes
-
-This practical uses SQLite for easy evaluation. To use PostgreSQL, change the Prisma datasource provider to `postgresql`, set `DATABASE_URL` in `.env`, then run `npx prisma migrate dev --name init`. Uploaded files are local for the practical; use object storage (S3, Cloudinary, etc.) for multi-instance production deployments.
-
-
-## Project structure
+## Project Structure
 
 ```text
-server/src/
-  config/          Environment settings
-  controllers/     Request handling and validation
-  lib/             Shared Prisma client
-  middleware/      Authentication, uploads and error handling
-  routes/          API route definitions
-  services/        Reusable business logic (sessions)
-  utils/           Shared date, file and async helpers
-  app.ts           Express app and middleware setup
-  index.ts         HTTP server startup
-  socket.ts        Real-time single-login notifications
-  seed.ts          Demo users and categories
-
-client/src/
-  lib/             Shared API and timezone helpers
-  App.tsx          Admin dashboard screens
-  style.css        Responsive dashboard styles
+event-management-portal/
+│
+├── server/
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   └── migrations/
+│   └── src/
+│       ├── config/
+│       ├── controllers/
+│       ├── lib/
+│       ├── middleware/
+│       ├── routes/
+│       ├── services/
+│       ├── utils/
+│       ├── app.ts
+│       ├── index.ts
+│       ├── socket.ts
+│       └── seed.ts
+│
+├── client/
+│   └── src/
+│       ├── lib/
+│       ├── App.tsx
+│       └── style.css
+│
+├── uploads/
+├── .env.example
+├── .gitignore
+├── package.json
+└── README.md
 ```
 
-The backend keeps routes, controllers, middleware and business logic separate. Common operations such as authentication checks, async error handling, date formatting, file cleanup and API requests are kept in reusable helpers rather than repeated in each endpoint.
+## Database
+
+This project uses SQLite for easy local setup and evaluation.
+
+Database location:
+
+`server/prisma/dev.db`
+
+The Prisma schema and migration files are maintained under `server/prisma/`.
+
+For production deployments, PostgreSQL or another suitable managed database can be considered.
+
+## Notes
+
+- Do not commit `.env`, database credentials or other secrets to GitHub.
+- Keep `.env.example` in the repository so developers can configure their local environment.
+- The demo credentials are intended only for local evaluation.
+- Uploaded files are stored locally. For production multi-instance deployments, consider cloud storage such as AWS S3 or Cloudinary.
